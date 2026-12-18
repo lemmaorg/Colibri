@@ -2,6 +2,7 @@
 
 Binaural beats player for Android and the browser.
 
+![Colibri: picking a purpose changes the beat, and the display shows each ear's tone and the pulse between them](media/colibri.gif)
 
 A binaural beats player. Pick a purpose (deep sleep, meditation, relaxation, focus), then adjust the carrier tone, beat frequency, waveform, background noise, volume, fades and a sleep timer. An animated display shows the left and right tones and the pulse between them. Use headphones.
 
