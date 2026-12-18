@@ -8,7 +8,7 @@ A binaural beats player. Pick a purpose (deep sleep, meditation, relaxation, foc
 It comes two ways from the same page:
 
 - **Android app** (`app/`): plays in the background with the screen off, through a foreground service with a notification.
-- **Web player**: `app/assets/index.html` also runs on its own in any browser. Open it directly, or host it with GitHub Pages.
+- **Web player**: play it online at **https://lemmaorg.github.io/Colibri/**. `app/assets/index.html` also runs on its own in any browser; the root `index.html` just forwards to it for GitHub Pages.
 
 ## What's in this folder
 
