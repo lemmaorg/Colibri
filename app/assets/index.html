@@ -202,6 +202,125 @@ const save=()=>store('bb-settings-v1',S);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>String(+(+n).toFixed(2));
 
+// ---------- browser audio ----------
+// In the Android app, window.Native is the Java bridge (Engine.java). In a plain browser there is none,
+// so this stands in for it with Web Audio. makeDSP is a line-by-line port of Engine.loop(): same tones,
+// noise colours, smoothing, fades, glide and timer rules.
+function makeDSP(SR){
+ let carrier=200,beat=10,noiseLvl=25,toneLvl=70,vol=30,fadeIn=20,fadeOut=30,wave='sine',noise='pink';
+ let gliding=false,gFrom=0,gTo=0,gT0=0,gDur=1,nowSec=0,shown=10;
+ let fading=false,stopReq=false,reqFade=1,fadeDur=1,fadeStartEnv=0,fadeElapsed=0,done=false;
+ let phL=0,phR=.25,curCarrier=200,curBeat=10,gTone=0,gNoise=0,gVol=0,env=0,inSec=1,curNoise='pink';
+ const clamp=(v,lo,hi)=>isNaN(v)?lo:Math.max(lo,Math.min(hi,v));
+ const num=(o,k,d)=>o[k]===undefined||o[k]===null||o[k]===''?d:+o[k];
+ function apply(o,starting){
+  const oldBeat=beat;
+  carrier=clamp(num(o,'carrier',carrier),20,1000);
+  const nb=clamp(num(o,'beat',beat),.1,60); beat=nb;
+  wave=o.wave||wave; noise=o.noise||noise;
+  noiseLvl=clamp(num(o,'noiseLvl',noiseLvl),0,100); toneLvl=clamp(num(o,'toneLvl',toneLvl),0,100); vol=clamp(num(o,'vol',vol),0,100);
+  fadeIn=clamp(num(o,'fadeIn',fadeIn),0,600); fadeOut=clamp(num(o,'fadeOut',fadeOut),0,600);
+  const glide=!!o.glide, from=clamp(num(o,'from',nb),.1,60), mins=clamp(num(o,'mins',10),.1,120), regl=!!o.regl;
+  if(starting){
+   if(glide&&Math.abs(from-nb)>1e-6){gFrom=from;gTo=nb;gT0=0;gDur=mins*60;gliding=true}else gliding=false;
+   shown=gliding?from:nb; curCarrier=carrier; curBeat=gliding?gFrom:beat; inSec=Math.max(.05,fadeIn); curNoise=noise==='none'?'pink':noise;
+  }else if(regl&&glide&&Math.abs(from-nb)>1e-6){gFrom=shown;gTo=nb;gT0=nowSec;gDur=mins*60;gliding=true}
+  else if(!glide||Math.abs(oldBeat-nb)>1e-6||regl) gliding=false;
+ }
+ const pb=(t,dt)=>{if(t<dt){t/=dt;return t+t-t*t-1}if(t>1-dt){t=(t-1)/dt;return t*t+t+t+1}return 0};
+ function osc(w,p,dt){switch(w){
+  case 'triangle':return 1-4*Math.abs(p-.5);
+  case 'sawtooth':return (2*p-1-pb(p,dt))*.9;
+  case 'square':return ((p<.5?1:-1)+pb(p,dt)-pb((p+.5)%1,dt))*.8;
+  case 'warm':{const a=2*Math.PI*p;return (Math.sin(a)+.3*Math.sin(2*a)+.12*Math.sin(3*a)+.05*Math.sin(4*a))/1.3}
+  default:return Math.sin(2*Math.PI*p)}}
+ const waveGain=w=>({warm:.8,triangle:.9,sawtooth:.5,square:.42})[w]||1;
+ const noiseGain=n=>({white:.3,pink:.55,brown:1})[n]||0;
+ function Noise(){const s={b0:0,b1:0,b2:0,b3:0,b4:0,b5:0,b6:0,last:0};return k=>{const w=Math.random()*2-1;
+  if(k==='white')return w*.8;
+  if(k==='pink'){s.b0=.99886*s.b0+w*.0555179;s.b1=.99332*s.b1+w*.0750759;s.b2=.969*s.b2+w*.153852;s.b3=.8665*s.b3+w*.3104856;s.b4=.55*s.b4+w*.5329522;s.b5=-.7616*s.b5-w*.016898;
+   const v=s.b0+s.b1+s.b2+s.b3+s.b4+s.b5+s.b6+w*.5362;s.b6=w*.115926;return v*.11*.8}
+  if(k==='brown'){s.last=(s.last+.02*w)/1.02;return Math.max(-1,Math.min(1,s.last*3.5))}
+  return 0}}
+ const nl=Noise(),nr=Noise();
+ const soft=x=>x>.95?.95+.05*Math.tanh((x-.95)*20):x<-.95?-.95+.05*Math.tanh((x+.95)*20):x;
+ function process(L,R){
+  const n=L.length;
+  if(done){L.fill(0);R.fill(0);return true}
+  if(!fading){if(stopReq){fading=true;fadeDur=reqFade;fadeStartEnv=env;fadeElapsed=0}}
+  else if(stopReq&&reqFade<fadeDur-fadeElapsed){fadeStartEnv=env;fadeElapsed=0;fadeDur=reqFade}
+  const bufSec=n/SR,kF=1-Math.exp(-bufSec/.12);
+  if(gliding){const e=(nowSec-gT0)/gDur;curBeat=e>=1?(gliding=false,beat):gFrom+(gTo-gFrom)*Math.max(0,e)}
+  else curBeat+=(beat-curBeat)*kF;
+  curCarrier+=(carrier-curCarrier)*kF; shown=curBeat;
+  const w=wave,nk=noise; if(nk!=='none')curNoise=nk;
+  const tTone=toneLvl/100*waveGain(w)*.5,tNoise=noiseLvl/100*noiseGain(nk)*.5,tVol=Math.pow(vol/100,2)*1.5;
+  const nTone=gTone+(tTone-gTone)*kF,nNoise=gNoise+(tNoise-gNoise)*kF,nVol=gVol+(tVol-gVol)*kF;
+  let nEnv; if(fading){fadeElapsed+=bufSec;nEnv=fadeStartEnv*Math.max(0,1-fadeElapsed/fadeDur)}else nEnv=Math.min(1,env+bufSec/inSec);
+  const dL=Math.max(1,curCarrier-curBeat/2)/SR,dR=Math.max(1,curCarrier+curBeat/2)/SR;
+  for(let i=0;i<n;i++){
+   const a=(i+1)/n,ge=env+(nEnv-env)*a,gv=(gVol+(nVol-gVol)*a)*ge,gt=gTone+(nTone-gTone)*a,gn=gNoise+(nNoise-gNoise)*a;
+   L[i]=soft((osc(w,phL,dL)*gt+(gn>1e-6?nl(curNoise)*gn:0))*gv);
+   R[i]=soft((osc(w,phR,dR)*gt+(gn>1e-6?nr(curNoise)*gn:0))*gv);
+   phL+=dL;if(phL>=1)phL-=1; phR+=dR;if(phR>=1)phR-=1;
+  }
+  gTone=nTone;gNoise=nNoise;gVol=nVol;env=nEnv;nowSec+=bufSec;
+  if(fading&&fadeElapsed>=fadeDur)done=true;
+  return done;
+ }
+ return {process,
+  msg(m){if(m.t==='start')apply(m.o,true);else if(m.t==='update')apply(m.o,false);else if(m.t==='stop'){reqFade=Math.max(.02,m.f);stopReq=true}},
+  info:()=>({beat:shown,fading,gliding,done})};
+}
+if(!window.Native) window.Native=(function(){
+ const src='const makeDSP='+makeDSP.toString()+';class P extends AudioWorkletProcessor{constructor(){super();this.d=makeDSP(sampleRate);this.k=0;this.port.onmessage=e=>this.d.msg(e.data)}'+
+  'process(i,o){const c=o[0];const fin=this.d.process(c[0],c[1]||c[0]);if(fin||++this.k%8===0)this.port.postMessage(this.d.info());return !fin}}registerProcessor("colibri",P);';
+ let ac=null,ready=null,node=null,gen=0,tick=null,running=false,started=0,endAt=0,settings='',lastBeat=10,fadeOutS=30;
+ let info={beat:10,fading:false,gliding:false,done:true};
+ const clamp=(v,lo,hi)=>isNaN(v)?lo:Math.max(lo,Math.min(hi,v));
+ function ctx(){
+  if(!ac){const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();
+   ready=ac.audioWorklet?ac.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'application/javascript'}))).then(()=>true,()=>false):Promise.resolve(false)}
+  if(ac.state!=='running')ac.resume();
+  return ac;
+ }
+ function kill(){if(!node)return;try{node.disconnect()}catch(e){}if(node.port)node.port.onmessage=null;else node.onaudioprocess=null;node=null}
+ function send(m){if(!node)return;if(node.port)node.port.postMessage(m);else node._d.msg(m)}
+ function onInfo(i,n){if(n!==node)return;info=i;if(i.done){running=false;kill();clearInterval(tick)}}
+ function makeNode(worklet){
+  if(worklet){const n=new AudioWorkletNode(ac,'colibri',{numberOfInputs:0,outputChannelCount:[2]});n.port.onmessage=e=>onInfo(e.data,n);return n}
+  const n=ac.createScriptProcessor(2048,0,2),d=makeDSP(ac.sampleRate);n._d=d;
+  n.onaudioprocess=e=>{const b=e.outputBuffer;d.process(b.getChannelData(0),b.getChannelData(1));onInfo(d.info(),n)};return n;
+ }
+ function timing(o){fadeOutS=clamp(+o.fadeOut,0,600);const t=clamp(+o.timer,0,1440)|0;return t>0?started+t*60000:0}
+ function timerCheck(){
+  if(!running||info.fading||!endAt)return;
+  const remain=endAt-Date.now();
+  if(remain<=fadeOutS*1000){info.fading=true;send({t:'stop',f:Math.max(.05,remain/1000)})}
+ }
+ return {
+  play(json){
+   const o=JSON.parse(json);ctx();kill();const my=++gen;
+   settings=json;started=Date.now();endAt=timing(o);running=true;lastBeat=+o.beat;
+   const from=+o.from,glide=o.glide&&Math.abs(from-o.beat)>1e-6;
+   info={beat:glide?from:+o.beat,fading:false,gliding:!!glide,done:false};
+   ready.then(ok=>{if(my!==gen||!running)return;node=makeNode(ok);node.connect(ac.destination);send({t:'start',o:JSON.parse(settings)})});
+   clearInterval(tick);tick=setInterval(timerCheck,250);
+  },
+  update(json){const o=JSON.parse(json);settings=json;lastBeat=+o.beat;if(running&&!info.fading)endAt=timing(o);else fadeOutS=clamp(+o.fadeOut,0,600);send({t:'update',o})},
+  stop(f){if(!running)return;info.fading=true;if(node)send({t:'stop',f:Math.max(.02,+f||.02)});else{running=false;gen++;clearInterval(tick)}},
+  earTest(){
+   const c=ctx(),sr=c.sampleRate,n=Math.floor(sr*2.2),b=c.createBuffer(2,n,sr);
+   for(let i=0;i<n;i++){const t=i/sr,ch=t<1.1?0:1,lt=ch===0?t:t-1.2;if(lt<0||lt>.95)continue;
+    const e=Math.min(1,Math.min(lt/.05,(.95-lt)/.1));b.getChannelData(ch)[i]=Math.sin(2*Math.PI*(ch===0?392:523.25)*lt)*e*.12}
+   const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start();
+  },
+  state(){const now=Date.now();return JSON.stringify({playing:running,fading:running&&info.fading,beat:running?info.beat:lastBeat,gliding:running&&info.gliding,
+   remainingMs:running&&endAt>0?Math.max(0,endAt-now):0,elapsedMs:running?now-started:0,timed:running&&endAt>0,settings:running?settings:''})},
+  night(){return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)}
+ };
+})();
+
 // ---------- native audio ----------
 const N=window.Native;
 let playing=false,fading=false,nb=S.beat,remain=0,elapsed=0,timed=false,G=null,wasPlaying=false;

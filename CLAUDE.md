@@ -6,6 +6,7 @@ Android app (package `app.binaural.player`, v1.0, minSdk 23, targetSdk 33) that 
 
 ## Layout
 - `app/assets/index.html`: the whole UI and the browser version of the player (Web Audio). Must keep working when opened directly in a browser.
+- In the app, `window.Native` is the Java bridge. In a browser there is none, so `index.html` defines a stand-in: `makeDSP` is a port of `Engine.loop()` running in an AudioWorklet (ScriptProcessor fallback), with the same `play/update/stop/earTest/state/night` calls. Change the sound in both places, `Engine.java` and `makeDSP`.
 - `app/src/app/binaural/player/MainActivity.java`: WebView host and the JS bridge.
 - `Engine.java`: native tone generation (left/right sine or other waveforms, noise, fades) so audio keeps going with the screen off.
 - `PlayerService.java`: foreground service and its notification.
