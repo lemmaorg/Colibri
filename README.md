@@ -26,8 +26,8 @@ Linux (or WSL on Windows), no Android Studio needed:
 ```bash
 sudo apt-get install aapt apksigner dalvik-exchange android-sdk-platform-23 zipalign openjdk-21-jdk
 # Put debug.keystore and signing.env in keystore/ (from the signing-keys download), then:
-app/build.sh    # -> app/build/BinauralBeats.apk
-adb install -r app/build/BinauralBeats.apk
+app/build.sh    # -> app/build/Colibri.apk
+adb install -r app/build/Colibri.apk
 ```
 
 ## Licence

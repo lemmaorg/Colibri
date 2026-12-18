@@ -11,6 +11,6 @@ dalvik-exchange --dex --output=build/classes.dex build/classes
 KS_DIR="${KS_DIR:-$(cd .. && pwd)/keystore}"
 [ -f "$KS_DIR/signing.env" ] && . "$KS_DIR/signing.env"
 : "${KS_FILE:?No signing key found. Put the keystore and signing.env in ../keystore (see keystore/README.md).}"
-apksigner sign --ks "$KS_FILE" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --min-sdk-version 23 --out build/BinauralBeats.apk build/aligned.apk 2>&1 | grep -v Picked || true
-apksigner verify build/BinauralBeats.apk 2>&1 | grep -v Picked || true
-zipalign -c -p 4 build/BinauralBeats.apk && echo ALIGNED
+apksigner sign --ks "$KS_FILE" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --min-sdk-version 23 --out build/Colibri.apk build/aligned.apk 2>&1 | grep -v Picked || true
+apksigner verify build/Colibri.apk 2>&1 | grep -v Picked || true
+zipalign -c -p 4 build/Colibri.apk && echo ALIGNED

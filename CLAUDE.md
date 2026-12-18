@@ -1,4 +1,6 @@
-# Binaural Beats: notes for Claude Code
+# Colibri (binaural beats player): notes for Claude Code
+
+The Java package stays `app.binaural.player`: changing it would make Android treat the app as a different one.
 
 Android app (package `app.binaural.player`, v1.0, minSdk 23, targetSdk 33) that wraps a single-page web player. Owner: Steven.
 
