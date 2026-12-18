@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Binaural beats</title>
+<meta name="claude:search" content="A binaural beats player that runs in the browser. Pick a purpose preset such as deep sleep, meditation, relaxation or focus, then adjust the carrier tone, beat frequency, waveform, background noise, volume, fades and a timer. An animated wave display shows the left and right tones and the pulse they make. Also called a brainwave entrainment or binaural tone generator.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a1918);--panel:light-dark(#eef4f3,#102624);--line:light-dark(#d3e0de,#21403d);
+--ink:light-dark(#0f2422,#e6f0ee);--sub:light-dark(#4a605d,#9db5b1);
+--deep:light-dark(#0f2e2c,#06110f);--deepink:#e8f3f1;--deepsub:#9fc0bb;
+--acc:#ff6b4a;--accink:#fff;--l:#5ad1c3;--r:#ffb547;
+--delta:#3b6fd8;--theta:#7a5bd1;--alpha:#2fae8f;--beta:#e0a230;--gamma:#e5533a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.05;margin:0;font-weight:700}
+h1{font-size:clamp(32px,6vw,52px)}h2{font-size:26px;margin-bottom:14px}h3{font-size:18px;margin-bottom:12px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,32px)}
+.top{background:var(--deep);color:var(--deepink)}
+.top .wrap{padding-top:28px;padding-bottom:6px}
+.top p{color:var(--deepsub);margin:10px 0 0;max-width:62ch}
+.top b{color:var(--deepink);font-weight:600}
+.hero{background:var(--deep);color:var(--deepink);padding-bottom:26px}
+.vis{position:relative;margin-top:18px;border-radius:18px;overflow:hidden;background:rgba(255,255,255,.04)}
+canvas{display:block;width:100%;height:clamp(180px,32vh,320px)}
+.read{padding:16px 18px 0}
+.big{font-size:clamp(40px,8vw,64px);font-weight:700;line-height:1}
+.big small{font-size:.4em;font-weight:500;margin-left:4px}
+#rband{font-size:17px;font-weight:600;margin-top:4px}
+#rlr{font-size:14px;color:var(--deepsub)}
+#rlr i{font-style:normal}
+.deck{display:flex;flex-wrap:wrap;gap:14px 18px;align-items:center;margin-top:18px}
+.play{background:var(--acc);color:var(--accink);border:0;border-radius:999px;min-height:56px;padding:0 34px;font-size:20px;font-weight:700}
+.play[aria-pressed=true]{background:#fff;color:#0f2e2c}
+.clock{display:flex;flex-direction:column;line-height:1.15}
+#clk{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+#cst{color:var(--deepsub);font-size:14px}
+.ghost{background:transparent;border:1.5px solid rgba(255,255,255,.35);border-radius:999px;min-height:44px;padding:0 18px;color:var(--deepink);margin-left:auto}
+.earmsg{min-height:1.5em;margin:10px 0 0;color:var(--deepsub);font-size:15px}
+section.band{padding:34px 0}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px}
+.chip{position:relative;text-align:left;background:var(--panel);border:2px solid transparent;border-radius:14px;padding:12px 14px;min-height:64px}
+.chip b{display:block;font-size:17px;font-weight:600}
+.chip span{font-size:14px;color:var(--sub)}
+.chip .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.chip[aria-pressed=true]{border-color:var(--acc);background:light-dark(#fff1ed,#2a1d19)}
+.chip .x{position:absolute;right:6px;top:6px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--sub);font-size:18px;line-height:1}
+.pdesc{margin:14px 0 0;max-width:70ch;color:var(--sub)}
+.mine{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.mine input{flex:1 1 200px;max-width:340px}
+input[type=text],input[type=number],select{background:var(--bg);border:1.5px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;font-size:16px}
+.btn{background:var(--ink);color:var(--bg);border:0;border-radius:10px;min-height:44px;padding:0 18px;font-weight:600}
+.ctrls{background:var(--panel)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.card{background:var(--bg);border-radius:16px;padding:18px}
+.row{margin-bottom:18px}.row:last-child{margin-bottom:0}
+.lab{display:flex;justify-content:space-between;gap:10px;align-items:center;font-weight:500;margin-bottom:6px}
+.lab output,.lab .val{color:var(--sub);font-weight:400;font-variant-numeric:tabular-nums}
+.pair{display:flex;gap:10px;align-items:center}
+.pair input[type=range]{flex:1}
+.pair input[type=number]{width:92px}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px;margin:0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;min-height:44px;border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:0 12px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.strip{position:relative;display:flex;height:22px;border-radius:6px;overflow:hidden;margin-top:6px;font-size:11px;color:#fff;font-weight:600}
+.strip div{display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap}
+.mark{position:absolute;top:-3px;bottom:-3px;width:4px;margin-left:-2px;background:var(--ink);border-radius:2px;box-shadow:0 0 0 2px var(--bg)}
+.hint{font-size:14px;color:var(--sub);margin:6px 0 0}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:500}
+.check input{width:22px;height:22px;accent-color:var(--acc)}
+.sub2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.sub2 label{font-size:14px;color:var(--sub);display:flex;flex-direction:column;gap:4px}
+.sub2 input{width:100%}
+.bands{display:grid;gap:8px;margin:6px 0 22px}
+.brow{display:grid;grid-template-columns:76px 1fr;gap:12px;align-items:start}
+.brow .bar{height:12px;border-radius:6px;margin-top:6px}
+.brow p{margin:2px 0 0;color:var(--sub);font-size:15px}
+.brow strong{color:var(--ink);font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+.two p{margin:0 0 12px}
+.lbl{font-weight:600;color:var(--acc)}
+footer{background:var(--deep);color:var(--deepsub);font-size:15px}
+footer .wrap{padding-top:22px;padding-bottom:26px}
+footer b{color:var(--deepink)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+<h1>Binaural beats</h1>
+<p>Each ear gets its own tone, and your brain hears the small difference between them as a slow pulse. <b>It needs headphones</b>, and it's best to start quiet.</p>
+</div></header>
+
+<section class="hero"><div class="wrap">
+<div class="vis">
+<div class="read"><div class="big"><span id="rb">10.0</span><small>Hz</small></div><div id="rband">alpha</div><div id="rlr"><i style="color:var(--l)">L</i> 195.0 · <i style="color:var(--r)">R</i> 205.0 Hz</div></div>
+<canvas id="cv" aria-label="Animated left and right waves and the beat they make"></canvas>
+</div>
+<div class="deck">
+<button id="play" class="play" aria-pressed="false">Play</button>
+<div class="clock"><span id="clk">30:00</span><small id="cst">Timer 30 min</small></div>
+<button id="ear" class="ghost">Test left and right</button>
+</div>
+<p id="earmsg" class="earmsg" aria-live="polite"></p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Choose a purpose</h2>
+<div id="chips" class="chips"></div>
+<p id="pdesc" class="pdesc"></p>
+<div class="mine"><input id="pname" type="text" placeholder="Name your current settings" maxlength="40"><button id="psave" class="btn">Save as my preset</button></div>
+</div></section>
+
+<section class="band ctrls"><div class="wrap"><div class="grid">
+
+<div class="card"><h3>Tone</h3>
+<div class="row"><div class="lab"><span>Beat frequency</span><span class="val" id="vbeat"></span></div>
+<div class="pair"><input type="range" id="beat" data-k="beat" min="0.5" max="45" step="0.1"><input type="number" id="beatn" data-k="beat" min="0.5" max="45" step="0.1"></div>
+<div class="strip" id="strip"></div>
+<p class="hint">The difference between the ears, in hertz. This sets the pulse.</p></div>
+<div class="row"><div class="lab"><span>Carrier tone</span><span class="val">Hz</span></div>
+<div class="pair"><input type="range" id="carrier" data-k="carrier" min="40" max="600" step="0.1"><input type="number" id="carriern" data-k="carrier" min="40" max="600" step="0.1"></div>
+<p class="hint">The pitch you hear. Beats come through clearest between about 100 and 400 Hz.</p></div>
+<div class="row"><div class="lab"><span>Waveform</span></div>
+<div class="seg" id="wave" data-k="wave"></div>
+<p class="hint" id="wavehint"></p></div>
+</div>
+
+<div class="card"><h3>Sound</h3>
+<div class="row"><div class="lab"><span>Volume</span><output id="ovol"></output></div><input type="range" id="vol" data-k="vol" min="0" max="100" step="1"></div>
+<div class="row"><div class="lab"><span>Tone level</span><output id="otoneLvl"></output></div><input type="range" id="toneLvl" data-k="toneLvl" min="0" max="100" step="1"></div>
+<div class="row"><div class="lab"><span>Background noise</span></div><div class="seg" id="noise" data-k="noise"></div></div>
+<div class="row"><div class="lab"><span>Noise level</span><output id="onoiseLvl"></output></div><input type="range" id="noiseLvl" data-k="noiseLvl" min="0" max="100" step="1">
+<p class="hint">Brown is deep like surf, pink is softer rain, white is bright hiss.</p></div>
+</div>
+
+<div class="card"><h3>Session</h3>
+<div class="row"><div class="lab"><span>Timer</span></div>
+<select id="timer" data-k="timer" style="width:100%"></select></div>
+<div class="row"><div class="lab"><span>Fade in</span><output id="ofadeIn"></output></div><input type="range" id="fadeIn" data-k="fadeIn" min="0" max="120" step="1"></div>
+<div class="row"><div class="lab"><span>Fade out at the end</span><output id="ofadeOut"></output></div><input type="range" id="fadeOut" data-k="fadeOut" min="0" max="180" step="1"></div>
+<div class="row"><label class="check"><input type="checkbox" id="glide" data-k="glide">Glide into the beat</label>
+<div class="sub2"><label>Start at (Hz)<input type="number" id="from" data-k="from" min="0.5" max="45" step="0.1"></label><label>Over (minutes)<input type="number" id="mins" data-k="mins" min="1" max="60" step="1"></label></div>
+<p class="hint">Starts at a faster beat and slows to your target, a common way to ease toward sleep.</p></div>
+</div>
+
+</div></div></section>
+
+<section class="band"><div class="wrap">
+<h2>About the purposes</h2>
+<div class="bands" id="bandrows"></div>
+<div class="two">
+<div><h3>Traditions</h3>
+<p>In Nada yoga, sound itself is a path into meditation. A steady binaural pulse can serve the way a tanpura drone does, as an anchor for the breath and attention. Pairing a slow beat with pranayama, or with slow belly breathing as in Daoist sitting practice, is a natural fit.</p>
+<p>The "Om and Earth" preset uses two numbers from meditation circles: 136.1 Hz, sometimes called the Om tone, and 7.83 Hz, the Schumann resonance of the Earth's atmosphere. These are conventions of practice, not findings from studies.</p></div>
+<div><h3>What research shows</h3>
+<p><span class="lbl">Research:</span> a 2019 meta-analysis of 22 studies (Garcia-Argibay and colleagues) found a modest overall effect of binaural beats on memory, attention, anxiety and pain perception, with wide variation between studies.</p>
+<p><span class="lbl">Research:</span> a 2023 systematic review (Ingendoh and colleagues) found that evidence the brain actually locks onto the beat frequency is inconsistent. So the band names here describe the beat, not a promised brain state.</p>
+<p>Sine waves give the cleanest single beat. Other waveforms add overtones, and each overtone beats at a multiple of your setting, so they sound richer but less pure.</p></div>
+</div>
+</div></section>
+
+<footer><div class="wrap">
+<b>Safety:</b> keep the volume low, especially for long or sleep sessions. Don't listen while driving or doing anything that needs full attention. If you have a seizure disorder, check with your doctor first. It keeps playing with the screen off or in other apps. Stop it here or from the notification.
+</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const BANDS=[{n:'delta',lo:0.5,hi:4,c:'--delta',d:'Deep, dreamless sleep in adults. Slowest beats; best at low volume with brown noise.'},
+{n:'theta',lo:4,hi:8,c:'--theta',d:'Drowsiness, the edge of sleep, and deep meditation, where EEG studies of long-time meditators often see more theta.'},
+{n:'alpha',lo:8,hi:13,c:'--alpha',d:'Relaxed but awake, as when eyes close and the mind settles.'},
+{n:'beta',lo:13,hi:30,c:'--beta',d:'Active, engaged thinking. Low beta (about 12 to 15 Hz) is linked with calm focus.'},
+{n:'gamma',lo:30,hi:45,c:'--gamma',d:'Fast integrative activity. The beat is harder to hear at these rates.'}];
+const bandOf=b=>BANDS.find(x=>b<x.hi)||BANDS[4];
+const PRESETS=[
+{id:'deep-sleep',name:'Deep sleep',carrier:100,beat:2,wave:'sine',noise:'brown',noiseLvl:35,glide:true,from:8,mins:15,timer:60,d:'A slow 2 Hz delta pulse on a low carrier, gliding down from 8 Hz over 15 minutes, with brown noise underneath. Fades out after an hour.'},
+{id:'fall-asleep',name:'Fall asleep',carrier:120,beat:4,wave:'sine',noise:'brown',noiseLvl:30,glide:true,from:10,mins:10,timer:30,d:'Eases from relaxed alpha down to 4 Hz, the border of theta and delta where drowsiness sets in.'},
+{id:'meditation',name:'Meditation',carrier:160,beat:6,wave:'warm',noise:'pink',noiseLvl:18,glide:false,from:10,mins:10,timer:20,d:'A 6 Hz theta pulse with a warm tone, for sitting practice. Try matching a slow breath to it.'},
+{id:'om',name:'Om and Earth',carrier:136.1,beat:7.83,wave:'warm',noise:'none',noiseLvl:15,glide:false,from:10,mins:10,timer:20,d:'Carrier at 136.1 Hz, the "Om" tone, with a 7.83 Hz Schumann pulse. Both are numbers from meditation traditions rather than research.'},
+{id:'relax',name:'Relaxation',carrier:200,beat:10,wave:'sine',noise:'pink',noiseLvl:25,glide:false,from:14,mins:10,timer:30,d:'A 10 Hz alpha pulse, the band of relaxed wakefulness, over soft pink noise.'},
+{id:'calm-focus',name:'Calm focus',carrier:220,beat:14,wave:'sine',noise:'pink',noiseLvl:20,glide:false,from:10,mins:5,timer:45,d:'Low beta at 14 Hz for reading, studying or translation work: alert without feeling wired.'},
+{id:'focus',name:'Active focus',carrier:250,beat:18,wave:'sine',noise:'white',noiseLvl:12,glide:false,from:12,mins:5,timer:45,d:'An 18 Hz beta pulse for demanding tasks, with a touch of white noise to mask the room.'},
+{id:'gamma',name:'Gamma',carrier:300,beat:40,wave:'sine',noise:'none',noiseLvl:15,glide:false,from:20,mins:5,timer:20,d:'40 Hz gamma, the rate most studied for attention and memory. The pulse is faint at this speed, so listen for a fine flutter.'}];
+const PKEYS=['carrier','beat','wave','noise','noiseLvl','glide','from','mins','timer'];
+const WAVES=[['sine','Sine'],['warm','Warm'],['triangle','Triangle'],['sawtooth','Sawtooth'],['square','Square']];
+const WAVEHINT={sine:'Pure tone, cleanest beat.',warm:'Sine with a few soft overtones, like a gentle hum.',triangle:'Soft overtones, a little flute-like.',sawtooth:'Bright and buzzy, with many overtones.',square:'Hollow and reedy. Keep it quieter.'};
+const NOISES=[['none','None'],['brown','Brown'],['pink','Pink'],['white','White']];
+const TIMERS=[0,5,10,15,20,30,45,60,90,120,180,240];
+const DEF={carrier:200,beat:10,wave:'sine',noise:'pink',noiseLvl:25,toneLvl:70,vol:30,fadeIn:20,fadeOut:30,timer:30,glide:false,from:14,mins:10,preset:'relax'};
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let S=Object.assign({},DEF,load('bb-settings-v1')||{});
+let MINE=Array.isArray(load('bb-mine-v1'))?load('bb-mine-v1'):[];
+const save=()=>store('bb-settings-v1',S);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>String(+(+n).toFixed(2));
+
+// ---------- native audio ----------
+const N=window.Native;
+let playing=false,fading=false,nb=S.beat,remain=0,elapsed=0,timed=false,G=null,wasPlaying=false;
+const payload=regl=>{const p=[...PRESETS,...MINE].find(x=>x.id===S.preset);return JSON.stringify(Object.assign({},S,{name:p?p.name:'Custom',regl:!!regl}))};
+function poll(){try{const st=JSON.parse(N.state());playing=!!st.playing;fading=!!st.fading;nb=+st.beat;remain=+st.remainingMs;elapsed=+st.elapsedMs;timed=!!st.timed;G=st.gliding?1:null;return st}catch(e){return null}}
+function curBeat(){return playing?nb:S.beat}
+function start(){N.play(payload(true));poll();ui()}
+function stop(f){N.stop(f)}
+const push=regl=>{if(playing)N.update(payload(regl))};
+try{document.documentElement.dataset.theme=N.night()?'dark':'light'}catch(e){}
+{const st=poll();if(st&&st.playing&&st.settings){try{const o=JSON.parse(st.settings);delete o.name;delete o.regl;Object.assign(S,o)}catch(e){}}}
+
+// ---------- ui ----------
+const pcts=BANDS.map(b=>({...b,w:(b.hi-(b.lo===0.5?0:b.lo))/45*100}));
+$('strip').innerHTML=pcts.map(b=>`<div style="width:${b.w}%;background:var(${b.c})">${b.n}</div>`).join('')+'<span class="mark" id="mark"></span>';
+$('bandrows').innerHTML=BANDS.map(b=>`<div class="brow"><div><strong>${b.n[0].toUpperCase()+b.n.slice(1)}</strong><div class="bar" style="background:var(${b.c});width:${Math.max(18,(b.hi-b.lo)/45*100*2.2)}%"></div></div><p><strong>${b.lo} to ${b.hi===45?'45+':b.hi} Hz.</strong> ${b.d}</p></div>`).join('');
+$('wave').innerHTML=WAVES.map(([v,l])=>`<button data-v="${v}">${l}</button>`).join('');
+$('noise').innerHTML=NOISES.map(([v,l])=>`<button data-v="${v}">${l}</button>`).join('');
+$('timer').innerHTML=TIMERS.map(m=>`<option value="${m}">${m===0?'No timer':m<60?m+' minutes':(m/60)+(m===60?' hour':' hours')+(m%60?' '+m%60+' min':'')}</option>`).join('');
+
+function renderChips(){
+ const all=[...PRESETS.map(p=>({...p,mine:false})),...MINE.map(p=>({...p,mine:true}))];
+ $('chips').innerHTML=all.map(p=>{const b=bandOf(p.beat);return `<button class="chip" data-id="${esc(p.id)}" aria-pressed="${S.preset===p.id}"><b>${esc(p.name)}</b><span><i class="dot" style="background:var(${b.c})"></i>${b.n} · ${fmt(p.beat)} Hz</span>${p.mine?`<span class="x" data-del="${esc(p.id)}" role="button" aria-label="Remove ${esc(p.name)}">×</span>`:''}</button>`}).join('');
+ const p=all.find(x=>x.id===S.preset);
+ $('pdesc').textContent=p?(p.d||`Your saved settings: ${fmt(p.beat)} Hz ${bandOf(p.beat).n} beat on a ${fmt(p.carrier)} Hz carrier.`):'Custom settings. Save them as a preset if you like them.';
+}
+function syncInputs(){
+ document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k,v=S[k];
+  if(el.classList.contains('seg'))el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+  else if(el.type==='checkbox')el.checked=!!v;
+  else if(document.activeElement!==el)el.value=v});
+ $('ovol').textContent=S.vol+'%';$('otoneLvl').textContent=S.toneLvl+'%';$('onoiseLvl').textContent=S.noise==='none'?'off':S.noiseLvl+'%';
+ $('ofadeIn').textContent=S.fadeIn+' s';$('ofadeOut').textContent=S.fadeOut+' s';
+ $('wavehint').textContent=WAVEHINT[S.wave];
+ $('from').disabled=$('mins').disabled=!S.glide;
+}
+const mmss=ms=>{const s=Math.max(0,Math.round(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+function readout(){
+ const b=playing?curBeat():S.beat,band=bandOf(b);
+ $('rb').textContent=b<10?b.toFixed(2).replace(/0$/,''):b.toFixed(1);
+ $('rband').textContent=band.n+(G&&playing?` · gliding to ${fmt(S.beat)} Hz`:S.glide&&!playing?` · glides from ${fmt(S.from)} Hz`:'');
+ $('rband').style.color=`var(${band.c})`;
+ $('rlr').innerHTML=`<i style="color:var(--l)">L</i> ${(S.carrier-b/2).toFixed(1)} · <i style="color:var(--r)">R</i> ${(S.carrier+b/2).toFixed(1)} Hz`;
+ $('mark').style.left=Math.min(100,S.beat/45*100)+'%';
+ $('vbeat').textContent=band.n;
+ if(playing){
+  if(timed){$('clk').textContent=mmss(remain);$('cst').textContent=fading?'Fading out':'Left of '+S.timer+' min'}
+  else{$('clk').textContent=mmss(elapsed);$('cst').textContent=fading?'Fading out':'Playing, no timer'}
+ }else{$('clk').textContent=S.timer?mmss(S.timer*60000):'∞';$('cst').textContent=S.timer?'Timer '+S.timer+' min':'No timer'}
+}
+function ui(){
+ const p=$('play');p.textContent=playing?'Stop':'Play';p.setAttribute('aria-pressed',playing);
+ syncInputs();renderChips();readout();
+}
+
+function changed(k){
+ if(PKEYS.includes(k))S.preset=null;
+ save();
+ push(false);
+ ui();
+}
+const NUM=['carrier','beat','noiseLvl','toneLvl','vol','fadeIn','fadeOut','timer','from','mins'];
+const LIM={carrier:[40,600],beat:[0.5,45],from:[0.5,45],mins:[1,60]};
+document.querySelectorAll('input[data-k],select[data-k]').forEach(el=>{
+ const k=el.dataset.k;
+ const h=()=>{if(el.type==='checkbox'){S[k]=el.checked;changed(k);return}
+  let v=parseFloat(el.value);if(!isFinite(v))return;
+  if(LIM[k])v=Math.min(LIM[k][1],Math.max(LIM[k][0],v));
+  S[k]=NUM.includes(k)?v:el.value;changed(k)};
+ el.addEventListener(el.type==='number'||el.tagName==='SELECT'||el.type==='checkbox'?'change':'input',h);
+ if(el.type==='number')el.addEventListener('input',()=>{const v=parseFloat(el.value);if(isFinite(v)&&(!LIM[k]||(v>=LIM[k][0]&&v<=LIM[k][1]))){S[k]=v;changed(k)}});
+});
+document.querySelectorAll('.seg').forEach(seg=>seg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[seg.dataset.k]=b.dataset.v;changed(seg.dataset.k)}));
+
+$('chips').addEventListener('click',e=>{
+ const del=e.target.closest('[data-del]');
+ if(del){e.stopPropagation();MINE=MINE.filter(p=>p.id!==del.dataset.del);store('bb-mine-v1',MINE);if(S.preset===del.dataset.del)S.preset=null;save();renderChips();return}
+ const c=e.target.closest('.chip');if(!c)return;
+ const p=[...PRESETS,...MINE].find(x=>x.id===c.dataset.id);if(!p)return;
+  PKEYS.forEach(k=>{if(p[k]!==undefined)S[k]=p[k]});S.preset=p.id;save();
+ push(true);
+ ui();
+});
+$('psave').addEventListener('click',()=>{
+ const name=$('pname').value.trim()||`My ${bandOf(S.beat).n} ${fmt(S.beat)} Hz`;
+ const p={id:'mine-'+Date.now(),name};PKEYS.forEach(k=>p[k]=S[k]);
+ MINE.push(p);store('bb-mine-v1',MINE);S.preset=p.id;save();$('pname').value='';push(false);ui();
+});
+$('play').addEventListener('click',()=>{if(playing||fading)stop(Math.min(2,S.fadeOut||.3));else start()});
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.target.closest('input,select,button,textarea')){e.preventDefault();$('play').click()}});
+$('ear').addEventListener('click',()=>{
+ const msg=$('earmsg');N.earTest();msg.textContent='Now playing in your left ear only.';
+ setTimeout(()=>{msg.textContent='Now playing in your right ear only.'},1200);
+ setTimeout(()=>{msg.textContent='If you heard the low note on the left and the higher one on the right, your headphones are set up right.'},2500);
+});
+setInterval(()=>{poll();if(playing!==($('play').getAttribute('aria-pressed')==='true'))ui();else readout()},250);
+
+// ---------- visual ----------
+const cv=$('cv'),cx=cv.getContext('2d');let W=0,H=0,dpr=1,amp=.3,ph=0,last=performance.now();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const ro=new ResizeObserver(()=>{dpr=Math.min(2,window.devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr});ro.observe(cv);
+const fr=x=>x-Math.floor(x);
+function shape(p,w){const x=fr(p);switch(w){case 'triangle':return 1-4*Math.abs(x-.5);case 'square':return x<.5?.8:-.8;case 'sawtooth':return 2*x-1;case 'warm':{const a=2*Math.PI*x;return (Math.sin(a)+.3*Math.sin(2*a)+.12*Math.sin(3*a))/1.25}default:return Math.sin(2*Math.PI*x)}}
+function draw(now){
+ const dt=Math.min(.1,(now-last)/1000);last=now;
+ amp+=((playing&&!fading?1:.3)-amp)*Math.min(1,dt*3);
+ const b=playing?curBeat():S.beat,vb=Math.min(b,6);
+ if(!reduce.matches)ph+=dt*vb;
+ cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);
+ if(!W){requestAnimationFrame(draw);return}
+ const C=Math.max(14,W/22),k=Math.min(5,Math.max(.8,b/3)),fL=C-k/2,fR=C+k/2,drift=now/1000*.15;
+ const lane=(y0,h,fn,col,lw,fill)=>{cx.beginPath();for(let i=0;i<=W;i+=2){const x=i/W,y=y0+fn(x)*h;i?cx.lineTo(i,y):cx.moveTo(i,y)}cx.strokeStyle=col;cx.lineWidth=lw;cx.stroke();if(fill){cx.lineTo(W,y0);cx.lineTo(0,y0);cx.closePath();cx.fillStyle=fill;cx.fill()}};
+ const yL=H*.2,yR=H*.42,yS=H*.73,h1=H*.07*amp,h2=H*.14*amp;
+ lane(yL,h1,x=>shape(fL*x+drift,S.wave),'#5ad1c3',2);
+ lane(yR,h1,x=>shape(fR*x+drift+ph,S.wave),'#ffb547',2);
+ const sum=x=>(shape(fL*x+drift,S.wave)+shape(fR*x+drift+ph,S.wave))/2;
+ lane(yS,h2,sum,'rgba(255,107,74,.95)',1.5,'rgba(255,107,74,.18)');
+ const env=x=>Math.abs(Math.cos(Math.PI*(k*x+ph)));
+ lane(yS,-h2,env,'rgba(255,255,255,.75)',2.5);lane(yS,h2,env,'rgba(255,255,255,.75)',2.5);
+ cx.font='500 12px Outfit,system-ui,sans-serif';cx.fillStyle='rgba(232,243,241,.7)';cx.textAlign='right';
+ cx.fillText('left ear',W-12,yL-H*.08-4);cx.fillText('right ear',W-12,yR-H*.08-4);cx.fillText('the beat you hear',W-12,H-8);
+ requestAnimationFrame(draw);
+}
+ui();requestAnimationFrame(draw);
+}
+</script>
+</body>
+</html>

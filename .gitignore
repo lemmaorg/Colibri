@@ -1,0 +1,19 @@
+# Signing keys and their passwords: never commit these
+keystore/*
+!keystore/README.md
+*.keystore
+*.jks
+signing.env
+
+# Build output
+build/
+*.apk
+*.aab
+*.dex
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
