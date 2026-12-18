@@ -1,4 +1,4 @@
-# Llegua
+# Colibri
 
 Binaural beats player for Android and the browser.
 
